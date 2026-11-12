@@ -20,14 +20,16 @@ The kit tests need a VRChat world project to run in.
 
 1. Create a world project with Unity 2022.3 and the VRChat Worlds SDK 3.10.5 or a later 3.x
    version, through the [VRChat Creator Companion](https://vcc.docs.vrchat.com/).
-2. Clone this repository into the `Assets` folder of that project:
+2. Clone this repository into the `Packages` folder of that project, under a folder named differently from
+   the package id:
 
    ```powershell
-   git clone https://github.com/tsvrc/udon-test-kit.git Assets/udon-test-kit
+   git clone https://github.com/tsvrc/udon-test-kit.git Packages/udon-test-kit
    ```
 
-   Don't install the kit through the Creator Companion as well: two copies stop the project
-   compiling.
+   Unity treats the folder as an embedded package, so the kit has the same `Packages/com.tsvrc.udon-test-kit`
+   paths as a VPM install, and VCC, ALCOM and vrc-get leave a folder whose name isn't the package id alone.
+   Keep the kit out of `Packages/vpm-manifest.json` in that project: two copies stop the project compiling.
 3. In the clone's folder, set up the filter that keeps compiled Udon program references out of git:
 
    ```powershell
@@ -48,18 +50,18 @@ Run both modes before opening a pull request. In the Editor, use the EditMode an
 **Window > General > Test Runner**. From PowerShell, in the project folder, with the Editor closed:
 
 ```powershell
-.\Assets\udon-test-kit\Scripts~\Invoke-UnityTests.ps1
+.\Packages\udon-test-kit\Scripts~\Invoke-UnityTests.ps1 -AssemblyNames "Tsvrc.UdonTestKit.Editor.Tests;Tsvrc.UdonTestKit.Tests"
 ```
 
 On Linux, from Bash, with the Windows build target. In batch mode, Unity opens a project it hasn't
 imported yet on the default target, which is Linux on Linux.
 
 ```bash
-./Assets/udon-test-kit/Scripts~/run_unity_tests.sh -- -buildTarget win64
+./Packages/udon-test-kit/Scripts~/run_unity_tests.sh -a "Tsvrc.UdonTestKit.Editor.Tests;Tsvrc.UdonTestKit.Tests" -- -buildTarget win64
 ```
 
-Both scripts run the tests of every assembly definition under `Assets`, which is why the kit lives
-there while you develop it. The options of each script are on its reference page:
+Without assembly names, both scripts run the tests of every assembly definition under `Assets`, so the
+commands above name the two test assemblies of the kit. The options of each script are on its reference page:
 [Invoke-UnityTests.ps1](https://tsvrc.com/docs/udon-test-kit/reference/invoke-unity-tests) and
 [run_unity_tests.sh](https://tsvrc.com/docs/udon-test-kit/reference/run-unity-tests).
 
