@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -26,6 +27,21 @@ namespace Tsvrc.UdonTestKit.Tests.Helpers
                 Application.logMessageReceived -= record;
             }
             return logs;
+        }
+
+        // The messages logged while the coroutine act runs, added to logs.
+        public static IEnumerator During(IEnumerator act, List<(LogType Type, string Message)> logs)
+        {
+            Application.LogCallback record = (message, stackTrace, type) => logs.Add((type, message));
+            Application.logMessageReceived += record;
+            try
+            {
+                yield return act;
+            }
+            finally
+            {
+                Application.logMessageReceived -= record;
+            }
         }
 
         public static IEnumerable<string> Messages(this IEnumerable<(LogType Type, string Message)> logs, LogType type) =>

@@ -3,13 +3,16 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using VRC.SDK3.ClientSim;
 using VRC.SDK3.ClientSim.Persistence;
 using VRC.SDK3.Components;
 using VRC.SDKBase;
+using VRC.Udon;
 using Object = UnityEngine.Object;
 
 namespace Tsvrc.UdonTestKit
@@ -158,14 +161,18 @@ namespace Tsvrc.UdonTestKit
         }
 
         /// <summary>
-        /// Ends ClientSim, stops the saved data of its players from being written, and removes the
-        /// scene descriptor Start added, if any. Safe to call when no session is running.
+        /// Ends ClientSim, stops the saved data of its players from being written, drops the
+        /// serializations ClientSim has yet to send, and removes the scene descriptor Start added, if
+        /// any. Safe to call when no session is running.
         /// </summary>
         public void End()
         {
             ClientSimMain.RemoveInstance();
             ClientSimRuntimeLoader.EndUnityTesting();
             DestroySavedDataObjects();
+#if VRC_ENABLE_PLAYER_PERSISTENCE
+            StopSerializations();
+#endif
 
             if (_addedDescriptor != null)
             {
@@ -230,6 +237,38 @@ namespace Tsvrc.UdonTestKit
             return Resources.FindObjectsOfTypeAll<ClientSimPlayerObjectStorage>()
                 .Where(storage => storage.gameObject.scene.IsValid());
         }
+
+#if VRC_ENABLE_PLAYER_PERSISTENCE
+        // ClientSim never stops sending the serializations of a session. Every player storage it creates adds itself
+        // to UdonBehaviour.RequestSerializationHook and never leaves, so the storages of ended sessions keep queueing
+        // the serializations of later ones. Its sender is one object for the whole Editor session, whose loop reads
+        // the GameObject of each queued behaviour 50 ms after the request without checking that it still exists: a
+        // behaviour destroyed in between, as at the end of a test, throws MissingReferenceException into whatever
+        // test runs then, and the exception ends the loop, so nothing is sent again until a domain reload. This
+        // removes the hooks and stops the sender with its queue; the next serialization starts a new sender.
+        internal static void StopSerializations()
+        {
+            Action<UdonBehaviour> hooks = UdonBehaviour.RequestSerializationHook;
+            if (hooks != null)
+            {
+                foreach (Delegate hook in hooks.GetInvocationList().Where(hook => hook.Target is ClientSimPlayerObjectStorage))
+                {
+                    hooks -= (Action<UdonBehaviour>)hook;
+                }
+                UdonBehaviour.RequestSerializationHook = hooks;
+            }
+
+            FieldInfo instance = typeof(ClientSimPersistenceEventSending).GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
+            FieldInfo cancellation = typeof(ClientSimPersistenceEventSending).GetField("_cancellationTokenSource", BindingFlags.NonPublic | BindingFlags.Instance);
+            object sender = instance.GetValue(null);
+            if (sender == null)
+            {
+                return;
+            }
+            ((CancellationTokenSource)cancellation.GetValue(sender)).Cancel();
+            instance.SetValue(null, null);
+        }
+#endif
 
         internal static GameObject CreateSceneDescriptor(Vector3 spawnPosition)
         {
