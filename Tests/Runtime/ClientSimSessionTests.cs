@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Tsvrc.UdonTestKit.Tests.Helpers;
 using UnityEngine;
@@ -20,11 +21,15 @@ namespace Tsvrc.UdonTestKit.Tests
         private GameObject _sceneDescriptor;
         private GameObject _owned;
         private Action _restore;
+        private RawClientSim _leftover;
 
         [TearDown]
         public void TearDown()
         {
             _slowSession?.End();
+            // Ends the session too, which the base teardown then finds ended.
+            _leftover?.End();
+            _leftover = null;
             if (_sceneDescriptor != null)
             {
                 UnityEngine.Object.DestroyImmediate(_sceneDescriptor);
@@ -160,6 +165,22 @@ namespace Tsvrc.UdonTestKit.Tests
 
             // Assert
             Assert.That(_sceneDescriptor != null, "End destroyed the scene's own descriptor.");
+        }
+
+        [UnityTest]
+        public IEnumerator Start_ClientSimLeftRunningByAnEarlierTest_EndsItWithAWarningAndStarts()
+        {
+            // Arrange: an earlier test started ClientSim and failed before its teardown ended it.
+            _leftover = new RawClientSim();
+            yield return _leftover.Start();
+            LogAssert.Expect(LogType.Warning, new Regex("ClientSim was still running"));
+
+            // Act
+            yield return Session.Start();
+
+            // Assert
+            Assert.That(Networking.LocalPlayer.gameObject.activeSelf, Is.True);
+            Assert.That(VRCPlayerApi.GetPlayerCount(), Is.EqualTo(1));
         }
 
         [UnityTest]

@@ -54,12 +54,22 @@ namespace Tsvrc.UdonTestKit
         /// <summary>
         /// Starts ClientSim and returns once the local player has joined and, with player persistence
         /// on, has its saved data restored. Adds a scene descriptor with one spawn point, at the
-        /// origin, when the active scene has none. Fails the test if the ClientSim project settings
+        /// origin, when the active scene has none. Ends, with a warning, a ClientSim that an earlier
+        /// test left running. Fails the test if the ClientSim project settings
         /// check fails, and throws TimeoutException if ClientSim isn't ready within ReadyTimeoutSeconds.
         /// </summary>
         public IEnumerator Start(bool localPlayerIsMaster = true)
         {
             ClientSimProjectSettings.AssertValid();
+
+            // A test that fails in its setup can skip the teardown that ends its session, and ClientSim
+            // refuses to start while one runs, so every later session test would fail too.
+            if (ClientSimMain.HasInstance())
+            {
+                Debug.LogWarning("ClientSim was still running from an earlier test that didn't end its session. Ending it before this session starts.");
+                EndClientSim();
+                yield return null;
+            }
 
             if (Object.FindObjectOfType<VRC_SceneDescriptor>() == null)
             {
@@ -163,14 +173,19 @@ namespace Tsvrc.UdonTestKit
         /// </summary>
         public void End()
         {
-            ClientSimMain.RemoveInstance();
-            ClientSimRuntimeLoader.EndUnityTesting();
-            DestroySavedDataObjects();
+            EndClientSim();
 
             if (_addedDescriptor != null)
             {
                 Object.DestroyImmediate(_addedDescriptor);
             }
+        }
+
+        private static void EndClientSim()
+        {
+            ClientSimMain.RemoveInstance();
+            ClientSimRuntimeLoader.EndUnityTesting();
+            DestroySavedDataObjects();
         }
 
         /// <summary>
